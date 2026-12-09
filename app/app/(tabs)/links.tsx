@@ -99,7 +99,11 @@ export default function Links() {
         <View style={{ gap: 12 }}>
           {pageLinks.map((l) => (
             <Card key={l.id} pad={14}>
-              <Pressable onPress={() => router.push(`/links/${l.shortCode}` as never)}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Open analytics for ${shortUrl(l.shortCode)}`}
+                onPress={() => router.push(`/links/${l.shortCode}` as never)}
+              >
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                   <View style={{ flex: 1 }}>
                     <T size={16} mono weight="bold">

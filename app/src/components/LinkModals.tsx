@@ -8,7 +8,7 @@ import { SvgXml } from 'react-native-svg';
 import { useApp, useTheme } from '../store';
 import { api } from '../api/client';
 import type { LinkItem } from '../data/mock';
-import { shortUrl } from '../lib/format';
+import { expiryLabel, isoFromDays, shortUrl } from '../lib/format';
 import { downloadPng } from '../lib/download';
 import { qrPngBase64, qrSvg } from '../lib/qr';
 import { INVALID_URL_MESSAGE, TAKEN_ALIAS_MESSAGE, isValidAlias, isValidUrl } from '../lib/shortcode';
@@ -41,7 +41,7 @@ export function QrPanel({
           {url}
         </T>
         <T size={12} color={colors.secondary} style={{ marginTop: 4 }}>
-          Print it or share it. Scans are counted like clicks.
+          Print it or share it — scanning opens the same short link.
         </T>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
           <Btn
@@ -96,6 +96,8 @@ export function DeleteConfirm({
               await deleteLink(link.shortCode);
               pushToast('Link deleted.');
               onDeleted();
+            } catch {
+              pushToast('Could not delete the link. Try again.');
             } finally {
               setBusy(false);
               onClose();
@@ -118,13 +120,15 @@ export function CreateLinkModal({
   editing?: LinkItem | null;
 }) {
   const { colors } = useTheme();
-  const { pushToast, createLink, updateLink } = useApp();
+  const { pushToast, createLink, updateLink, prefs } = useApp();
   // State initialises from `editing` on mount. Callers mount this modal
   // only while it is open, so every open starts from fresh props.
   const [destination, setDestination] = useState(editing?.destination ?? '');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [alias, setAlias] = useState(editing?.shortCode ?? '');
-  const [expiry, setExpiry] = useState<string>('30 days');
+  // Editing starts with no chip selected, so saving without touching the
+  // expiry leaves the stored date exactly as it is.
+  const [expiry, setExpiry] = useState<string>(editing ? '' : prefs.defaultExpiry);
   const [customDate, setCustomDate] = useState('');
   const [tags, setTags] = useState(editing?.tags.join(', ') ?? '');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -158,14 +162,32 @@ export function CreateLinkModal({
         }
       }
     }
+    // Expiry: a typed custom date wins over the chip. On edit, touching
+    // neither keeps the stored date exactly as it is (undefined is stripped
+    // before the update call below).
     let expiresAt: string | null | undefined;
-    if (expiry === 'Never') expiresAt = null;
-    else if (customDate.trim()) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(customDate.trim()) || Number.isNaN(new Date(customDate.trim()).getTime())) {
+    const custom = customDate.trim();
+    if (custom) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(custom)) {
         setDateError('Use a date in the form YYYY-MM-DD.');
         return;
       }
-      expiresAt = customDate.trim();
+      const picked = new Date(`${custom}T00:00:00`);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (Number.isNaN(picked.getTime())) {
+        setDateError('That date does not exist.');
+        return;
+      }
+      if (picked.getTime() < today.getTime()) {
+        setDateError('Pick today or a later date.');
+        return;
+      }
+      expiresAt = custom;
+    } else if (expiry === 'Never') {
+      expiresAt = null;
+    } else if (/^\d+ days$/.test(expiry)) {
+      expiresAt = isoFromDays(parseInt(expiry, 10));
     }
     setBusy(true);
     try {
@@ -187,7 +209,7 @@ export function CreateLinkModal({
           destination: dest,
           title: title.trim(),
           shortCode: cleanAlias || undefined,
-          expiresInDays: expiresAt === null ? null : expiry === 'Never' ? null : parseInt(expiry, 10),
+          expiresAt,
           tags: tagList,
           utm,
         });
@@ -225,12 +247,29 @@ export function CreateLinkModal({
       <T size={14} weight="medium" style={{ marginBottom: 4 }}>
         Expiry
       </T>
-      <ChipRow options={[...EXPIRY_OPTIONS]} value={expiry} onChange={setExpiry} ariaLabel="Expiry" />
+      <ChipRow
+        options={[...EXPIRY_OPTIONS]}
+        value={expiry}
+        onChange={(v) => {
+          setExpiry(v);
+          setCustomDate('');
+          setDateError('');
+        }}
+        ariaLabel="Expiry"
+      />
+      {editing && !expiry && !customDate.trim() ? (
+        <T size={12} color={colors.secondary} style={{ marginTop: 6 }}>
+          {`Current: ${expiryLabel(editing.expiresAt)}. Leave this untouched to keep it.`}
+        </T>
+      ) : null}
       <View style={{ marginTop: 8 }}>
         <Field
           label="Custom expiry date (optional)"
           value={customDate}
-          onChangeText={setCustomDate}
+          onChangeText={(v) => {
+            setCustomDate(v);
+            if (v.trim() && expiry) setExpiry('');
+          }}
           placeholder="YYYY-MM-DD"
           error={dateError}
         />

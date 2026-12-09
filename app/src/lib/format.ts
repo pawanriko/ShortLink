@@ -28,6 +28,21 @@ export function shortUrl(code: string): string {
   return `short.link/${code}`;
 }
 
+/** Date-only ISO string (`YYYY-MM-DD`) `days` days from today, for expiry chips. */
+export function isoFromDays(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whole days from today until an ISO date (negative once it has passed). */
+export function daysUntil(iso: string | null): number | null {
+  if (!iso) return null;
+  const end = new Date(`${iso.slice(0, 10)}T23:59:59`);
+  if (Number.isNaN(end.getTime())) return null;
+  return Math.ceil((end.getTime() - Date.now()) / 86400000);
+}
+
 export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }

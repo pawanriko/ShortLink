@@ -174,7 +174,7 @@ export default function LinkAnalyticsPage() {
           <Reveal>
             <Card>
               <T size={20} weight="semibold" style={{ marginBottom: 12 }}>
-                {`Clicks over time — ${formatNumber(rangeClicks)} clicks in the last ${range} days`}
+                {`Clicks over time — ${formatNumber(rangeClicks)} click${rangeClicks === 1 ? '' : 's'} in the last ${range} days`}
               </T>
               <LineChart data={series} />
             </Card>

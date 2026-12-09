@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/api/client';
 import { BarChart, LineChart } from '../../src/components/charts';
 import { ShortenerWidget } from '../../src/components/ShortenerWidget';
@@ -15,7 +15,9 @@ import { Card, ChipRow, CopyBtn, EmptyState, Reveal, ScreenScroll, Skeleton, T }
 export default function Dashboard() {
   const { colors } = useTheme();
   const { links, linksLoading } = useApp();
-  const [stats, setStats] = useState<{ totalClicks: number; activeLinks: number; topReferrer: string; topReferrerClicks: number } | null>(null);
+  const params = useLocalSearchParams<{ draft?: string }>();
+  const draft = typeof params.draft === 'string' ? params.draft : '';
+  const [stats, setStats] = useState<{ totalClicks: number; activeLinks: number; topReferrer: string; topReferrerClicks: number; expiredLinks: number } | null>(null);
   const [weekly, setWeekly] = useState<{ day: string; clicks: number }[]>([]);
   const [series30, setSeries30] = useState<number[]>([]);
   const [range, setRange] = useState('7 days');
@@ -23,11 +25,17 @@ export default function Dashboard() {
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Refetch stats whenever the link list changes (e.g. a link was just
+  // created in the widget above) so the KPI cards never go stale.
+  const linksCount = links.length;
+  useEffect(() => {
     api.getAccountStats().then(setStats).catch(() => undefined);
     api.getWeeklyClicks().then(setWeekly).catch(() => undefined);
     api.getAccountSeries30().then(setSeries30).catch(() => undefined);
-    return () => clearTimeout(t);
-  }, []);
+  }, [linksCount]);
 
   const showSkeleton = loading || linksLoading;
   const recent = [...links].sort((a, b) => b.clicks - a.clicks).slice(0, 5);
@@ -48,7 +56,7 @@ export default function Dashboard() {
           <T size={14} color={colors.secondary} style={{ marginTop: 2, marginBottom: 12 }}>
             Paste a long URL, add an alias or expiry, share anywhere.
           </T>
-          <ShortenerWidget compact />
+          <ShortenerWidget compact initialUrl={draft} />
         </Card>
       </Reveal>
 
@@ -61,9 +69,9 @@ export default function Dashboard() {
       ) : (
         <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap' }}>
           {[
-            { label: 'Total clicks', value: stats ? formatNumber(stats.totalClicks) : '—', sub: `Across ${links.length} links` },
-            { label: 'Active links', value: stats ? String(stats.activeLinks) : '—', sub: '1 expired' },
-            { label: 'Top referrer', value: stats?.topReferrer ?? '—', sub: stats ? `${formatNumber(stats.topReferrerClicks)} clicks from ${stats.topReferrer}` : '' },
+            { label: 'Total clicks', value: stats ? formatNumber(stats.totalClicks) : '—', sub: `Across ${links.length} link${links.length === 1 ? '' : 's'}` },
+            { label: 'Active links', value: stats ? String(stats.activeLinks) : '—', sub: `${stats?.expiredLinks ?? links.filter((l) => l.status === 'expired').length} expired` },
+            { label: 'Top referrer', value: stats?.topReferrer ?? '—', sub: stats?.topReferrer ? `${formatNumber(stats.topReferrerClicks)} clicks from ${stats.topReferrer}` : 'No clicks yet' },
           ].map((s) => (
             <Pressable key={s.label} onPress={() => router.push('/(tabs)/links')} style={{ flex: 1, minWidth: 160 }}>
               <Card>

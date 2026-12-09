@@ -63,6 +63,46 @@ export function T({
   );
 }
 
+// ------------------------------------------------------- gradient heading ---
+/** On web this paints a real CSS gradient across the text; native falls back
+ *  to the primary colour (no fake stacked text). */
+export function GradientText({
+  children,
+  size = 56,
+  weight = 'semibold',
+  center,
+  style,
+}: {
+  children: React.ReactNode;
+  size?: number;
+  weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  center?: boolean;
+  style?: StyleProp<TextStyle>;
+}) {
+  const { colors } = useTheme();
+  if (Platform.OS === 'web') {
+    return React.createElement(
+      'span',
+      {
+        className: 'sl-grad-text',
+        style: {
+          fontFamily: FONT[weight],
+          fontSize: size,
+          lineHeight: `${Math.round(size * 1.12)}px`,
+          display: 'inline-block',
+          textAlign: center ? 'center' : 'left',
+        },
+      },
+      children,
+    );
+  }
+  return (
+    <T size={size} weight={weight} center={center} color={colors.primary} style={style}>
+      {children}
+    </T>
+  );
+}
+
 // --------------------------------------------------------------- button ---
 type BtnVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 export function Btn({
@@ -103,6 +143,9 @@ export function Btn({
       : variant === 'ghost'
         ? colors.secondary
         : colors.text;
+  // Web gets gradient/hover/active styling from the ambient stylesheet (data-sl-btn).
+  // Native keeps the JS pressed feedback.
+  const web = Platform.OS === 'web';
   return (
     <View style={style}>
       <Pressable
@@ -115,6 +158,7 @@ export function Btn({
         onPressOut={() => setPressed(false)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
+        {...(web ? { dataSet: { 'sl-btn': disabled ? 'disabled' : variant } } : {})}
         style={[
           {
             backgroundColor: bg,
@@ -125,9 +169,12 @@ export function Btn({
             paddingHorizontal: 12,
             alignItems: 'center',
             justifyContent: 'center',
-            opacity: disabled ? 0.6 : pressed ? 0.85 : 1,
-            transform: pressed ? [{ scale: 0.98 }] : [{ scale: 1 }],
+            opacity: disabled ? 0.6 : pressed && !web ? 0.85 : 1,
+            transform: !web && pressed ? [{ scale: 0.98 }] : [{ scale: 1 }],
           },
+          web
+            ? ({ cursor: disabled ? 'not-allowed' : 'pointer' } as ViewStyle)
+            : null,
           Platform.OS === 'web' && focused
             ? ({ outlineWidth: 2, outlineColor: colors.primary, outlineStyle: 'solid' } as ViewStyle)
             : null,
@@ -174,28 +221,33 @@ export function Card({
   children,
   style,
   pad = 16,
+  lift,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   pad?: number;
+  /** Web: adds a smooth hover lift. Use for cards that act as links. */
+  lift?: boolean;
 }) {
   const { colors } = useTheme();
+  const web = Platform.OS === 'web';
   return (
     <View
+      {...(web && lift ? { dataSet: { 'sl-card': 'lift' } } : {})}
       style={[
         {
           backgroundColor: colors.cardBg,
           borderWidth: 1,
           borderColor: colors.cardBorder,
-          borderRadius: 16,
+          borderRadius: 18,
           padding: pad,
           shadowColor: colors.shadow,
-          shadowOffset: { width: 0, height: 4 },
+          shadowOffset: { width: 0, height: 6 },
           shadowOpacity: 1,
-          shadowRadius: 12,
+          shadowRadius: 18,
           elevation: 2,
         },
-        Platform.OS === 'web' ? (webGlassBlur as ViewStyle) : null,
+        web ? (webGlassBlur as ViewStyle) : null,
         style,
       ]}
     >
@@ -398,8 +450,8 @@ export function Skeleton({ width, height, radius = 8, style }: { width?: number 
     if (reduced) return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.5, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(opacity, { toValue: 0.5, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
       ]),
     );
     loop.start();
@@ -484,14 +536,21 @@ export function Modal({
       <Pressable
         accessibilityLabel="Close dialog"
         onPress={onClose}
-        style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'center', alignItems: 'center', padding: 16 }}
+        style={[
+          { flex: 1, backgroundColor: 'rgba(8, 14, 26, 0.5)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+          Platform.OS === 'web' ? (webGlassBlur as ViewStyle) : null,
+        ]}
       >
         <Pressable
           onPress={(e) => e.stopPropagation()}
           style={{ width: '100%', maxWidth: 520, maxHeight: '90%' }}
         >
-          <View ref={panelRef}>
-            <Card pad={20}>
+          <View
+            ref={panelRef}
+            style={{ maxHeight: '100%' }}
+            {...(Platform.OS === 'web' ? { dataSet: { 'sl-modal': 'true' } } : {})}
+          >
+            <Card pad={20} style={{ maxHeight: '100%' }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <T size={20} weight="semibold">
                   {title}
@@ -502,7 +561,15 @@ export function Modal({
                   </T>
                 </Pressable>
               </View>
-              {children}
+              {/* Long forms must stay reachable on a short phone screen. */}
+              <ScrollView
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={{ paddingBottom: 4 }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator
+              >
+                {children}
+              </ScrollView>
             </Card>
           </View>
         </Pressable>
@@ -532,9 +599,12 @@ export function ToastHost() {
       {toasts.map((t) => (
         <Pressable key={t.id} onPress={() => dismissToast(t.id)}>
           <View
+            {...(Platform.OS === 'web' ? { dataSet: { 'sl-toast': 'true' } } : {})}
             style={{
               backgroundColor: colors.sidebarBg,
-              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: 'rgba(148, 163, 184, 0.28)',
+              borderRadius: 12,
               paddingVertical: 10,
               paddingHorizontal: 16,
               shadowColor: '#000',
@@ -567,6 +637,8 @@ export function ScreenScroll({ children }: { children: React.ReactNode }) {
       style={{ flex: 1 }}
       contentContainerStyle={{
         padding: wide ? 0 : 16,
+        // Clear the floating mobile tab bar so the last row is reachable.
+        paddingBottom: wide ? 8 : 96,
         gap: 16,
         maxWidth: 1120,
         width: '100%',
@@ -604,8 +676,8 @@ export function Reveal({
         return;
       }
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 700, delay, useNativeDriver: true }),
-        Animated.timing(translate, { toValue: 0, duration: 700, delay, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 700, delay, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(translate, { toValue: 0, duration: 700, delay, useNativeDriver: Platform.OS !== 'web' }),
       ]).start();
     };
     if (Platform.OS === 'web' && !reduced && typeof IntersectionObserver !== 'undefined') {

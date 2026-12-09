@@ -5,6 +5,7 @@ and see it all on a clean dashboard. React Native (Expo) Android app +
 Django + DRF backend. Built overnight, 8 Dec 2026.
 
 - **Repo:** `pawanriko/shortlink` (private)
+- **Release:** `v1.1.0`
 - **App:** `app/` — Expo SDK 58, TypeScript, expo-router
 - **Backend:** `backend/` — Django 5.2 + DRF, PostgreSQL + Redis (SQLite + dummy cache for local dev)
 - **Web preview:** `cd app && npm run export:web` (static export in `app/dist/`)
@@ -28,14 +29,15 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_demo
 python manage.py runserver   # http://127.0.0.1:8000
-python manage.py test        # 34 tests
+python manage.py test        # 44 tests
 ```
 
 ### One config switch: mock data -> real API
 
-In `app/src/config.ts` set `DATA_SOURCE = 'api'` and `API_URL` to the
-backend URL. Every screen talks to `src/api/client.ts` only; no screen
-imports mock data directly.
+Set `EXPO_PUBLIC_DATA_SOURCE=api` and `EXPO_PUBLIC_API_URL` to the backend
+URL at build/run time. Every screen talks to `src/api/client.ts` only; no
+screen imports mock data directly. Without these variables the app uses its
+fully offline mock mode.
 
 ## Mock data (single source of truth: `app/src/data/mock.ts`)
 
@@ -57,13 +59,8 @@ and open it; no account needed.
 - Phone OTP runs in **test mode** by default (OTP `123456`, clearly
   labelled in the UI). Flip the config switch in `app/src/config.ts` /
   backend `TEST_OTP_MODE=False` and wire Firebase Phone Auth for real SMS.
-- Binary image assets (`app/assets/*.png`, Android launcher/splash
-  images, `gradle-wrapper.jar`) are **not in this push**: the GitHub
-  connector used for the overnight push only carries UTF-8 text files.
-  They live in the local build copy; re-add them from
-  `~/workspace/projects/shortlink` (or regenerate with
-  `npx expo prebuild`) before a clean-clone build. Everything else —
-  all source, configs, lockfiles, docs — is in the repo.
+- Binary image assets and the Gradle wrapper are included, so a clean clone
+  can build the web bundle and Android app after installing dependencies.
 - Hero heading is solid colour on native (no text gradient primitive in
   React Native); chart values print inline above bars instead of hover
   tooltips. See `app/DECISIONS.md`.

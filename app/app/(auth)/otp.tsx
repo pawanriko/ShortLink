@@ -1,10 +1,8 @@
 /**
- * Phone OTP flow (test mode in mock, Firebase Phone Auth switch in api).
- *
- * TEST MODE banner (mock): "Test mode — use OTP 123456 for any number".
- * Real provider: a single config switch to Firebase Phone Auth — see the
- * clearly-marked FIREBASE SWITCH stub in src/api/client.ts. No Firebase
- * keys are wired here.
+ * Phone OTP flow. Mock mode uses the fixed test code; API mode calls the
+ * Django OTP endpoints. When the backend runs with TEST_OTP_MODE=True it
+ * returns the code and the screen shows it in a clearly labelled banner,
+ * because no SMS provider is connected in local development.
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -23,6 +21,7 @@ export default function Otp() {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [sent, setSent] = useState(false);
+  const [testCode, setTestCode] = useState<string | null>(DATA_SOURCE === 'mock' ? TEST_OTP : null);
   const [busy, setBusy] = useState(false);
 
   const requestOtp = async () => {
@@ -34,9 +33,16 @@ export default function Otp() {
     }
     setBusy(true);
     try {
-      await api.requestOtp(phone.trim());
+      const res = await api.requestOtp(phone.trim());
+      setTestCode(res.testCode ?? null);
       setSent(true);
-      pushToast(DATA_SOURCE === 'mock' ? 'Test mode — your OTP is 123456.' : 'OTP sent. Check your phone.');
+      pushToast(
+        res.testCode
+          ? `Test mode — your OTP is ${res.testCode}.`
+          : 'OTP sent. Check your phone.',
+      );
+    } catch (e) {
+      setPhoneError(e instanceof Error ? e.message : 'Could not send the OTP. Try again.');
     } finally {
       setBusy(false);
     }
@@ -63,7 +69,7 @@ export default function Otp() {
 
   return (
     <AuthShell title="Log in with your phone" sub="We will send a 6 digit code by SMS.">
-      {DATA_SOURCE === 'mock' ? (
+      {testCode ? (
         <View
           style={{
             backgroundColor: 'rgba(217, 119, 6, 0.12)',
@@ -75,10 +81,12 @@ export default function Otp() {
           }}
         >
           <T size={14} weight="semibold" color={colors.warning}>
-            {`Test mode — use OTP ${TEST_OTP} for any number`}
+            {`Test mode — use OTP ${testCode}`}
           </T>
           <T size={12} color={colors.secondary} style={{ marginTop: 4 }}>
-            No SMS is sent in test mode. Switch DATA_SOURCE to api in src/config.ts for the real Firebase Phone Auth flow.
+            {DATA_SOURCE === 'mock'
+              ? 'No SMS is sent in demo mode. The same code works for any number.'
+              : 'The backend is running with TEST_OTP_MODE, so it returns the code instead of sending SMS.'}
           </T>
         </View>
       ) : null}

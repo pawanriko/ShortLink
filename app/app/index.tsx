@@ -4,14 +4,16 @@
  * preview, FAQ, final CTA, footer.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { router } from 'expo-router';
 import { api } from '../src/api/client';
 import { PublicFooter, PublicNav } from '../src/components/AppShell';
 import { BarChart } from '../src/components/charts';
 import { ShortenerWidget } from '../src/components/ShortenerWidget';
-import { useReducedMotion, useTheme } from '../src/store';
+import { useApp, useReducedMotion, useTheme } from '../src/store';
+import { DATA_SOURCE } from '../src/config';
 import { formatNumber } from '../src/lib/format';
-import { Btn, Card, Reveal, T } from '../src/components/ui';
+import { Btn, Card, GradientText, Reveal, T } from '../src/components/ui';
 
 const TAGLINE = 'A link is only useful if you know what it did. ShortLink shows you.';
 
@@ -33,7 +35,13 @@ function TaglineReveal() {
       }
       Animated.stagger(
         90,
-        opacities.map((o) => Animated.timing(o, { toValue: 1, duration: 500, useNativeDriver: true })),
+        opacities.map((o) =>
+          Animated.timing(o, {
+            toValue: 1,
+            duration: 500,
+            useNativeDriver: Platform.OS !== 'web',
+          }),
+        ),
       ).start();
     };
     if (Platform.OS === 'web' && !reduced && typeof IntersectionObserver !== 'undefined') {
@@ -126,13 +134,35 @@ function Section({ title, children, id }: { title?: string; children: React.Reac
 
 export default function Landing() {
   const { colors } = useTheme();
-  const [stats, setStats] = useState<{ totalClicks: number; activeLinks: number; topReferrer: string } | null>(null);
+  const { user } = useApp();
+  const { width } = useWindowDimensions();
+  const heroSize = width >= 900 ? 54 : width >= 600 ? 46 : 36;
+  const heroGradSize = Math.round(heroSize * 1.18);
+  const hasStats = Boolean(user) || DATA_SOURCE !== 'api';
+  const [stats, setStats] = useState<{
+    totalClicks: number;
+    activeLinks: number;
+    expiredLinks: number;
+    topReferrer: string;
+    topReferrerClicks: number;
+  } | null>(null);
   const [weekly, setWeekly] = useState<{ day: string; clicks: number }[]>([]);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const scrollRef = useRef<any>(null);
 
   useEffect(() => {
-    api.getAccountStats().then((s) => setStats({ totalClicks: s.totalClicks, activeLinks: s.activeLinks, topReferrer: s.topReferrer })).catch(() => undefined);
+    api
+      .getAccountStats()
+      .then((s) =>
+        setStats({
+          totalClicks: s.totalClicks,
+          activeLinks: s.activeLinks,
+          expiredLinks: s.expiredLinks ?? 0,
+          topReferrer: s.topReferrer,
+          topReferrerClicks: s.topReferrerClicks ?? 0,
+        }),
+      )
+      .catch(() => undefined);
     api.getWeeklyClicks().then(setWeekly).catch(() => undefined);
   }, []);
 
@@ -141,7 +171,7 @@ export default function Landing() {
   };
 
   return (
-    <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: colors.pageBg }}>
+    <ScrollView ref={scrollRef} style={{ flex: 1 }}>
       {Platform.OS === 'web'
         ? // Skip-to-content link (web only).
           React.createElement(
@@ -164,20 +194,42 @@ export default function Landing() {
         nativeID="main-content"
         style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', paddingHorizontal: 16, paddingTop: 48 }}
       >
-        <View style={{ alignItems: 'center', maxWidth: 680, alignSelf: 'center', width: '100%' }}>
-          <T size={48} weight="semibold" center style={{ lineHeight: 52 }}>
-            Short links that show you every click
-          </T>
-          <T size={16} color={colors.secondary} center style={{ marginTop: 16, lineHeight: 24 }}>
-            Paste a long link, get a short one, and see who clicked it, from which device and city, on one dashboard.
-          </T>
-          <View style={{ marginTop: 24, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <Btn label="Shorten a link free" onPress={scrollToTop} />
+        <Reveal>
+          <View style={{ alignItems: 'center', maxWidth: 780, alignSelf: 'center', width: '100%' }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+                backgroundColor: colors.cardBg,
+                borderRadius: 999,
+                paddingVertical: 6,
+                paddingHorizontal: 14,
+                marginBottom: 20,
+              }}
+            >
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success }} />
+              <T size={12} weight="semibold" color={colors.secondary}>
+                Free forever · No card needed
+              </T>
+            </View>
+            <T size={heroSize} weight="semibold" center style={{ lineHeight: Math.round(heroSize * 1.12) }}>
+              Short links that show you
+            </T>
+            <GradientText size={heroGradSize} center>
+              every click.
+            </GradientText>
+            <T size={17} color={colors.secondary} center style={{ marginTop: 18, lineHeight: 26, maxWidth: 600 }}>
+              Paste a long link, get a short one, and see who clicked it, from which device and city, on one dashboard.
+            </T>
+            <View style={{ marginTop: 26, flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Btn label="Shorten a link free" onPress={scrollToTop} />
+              <Btn label="See a live demo" variant="secondary" onPress={() => router.push('/(auth)/login')} />
+            </View>
           </View>
-          <T size={14} color={colors.secondary} style={{ marginTop: 8 }}>
-            No card needed
-          </T>
-        </View>
+        </Reveal>
         <View style={{ maxWidth: 680, width: '100%', alignSelf: 'center', marginTop: 32 }}>
           <ShortenerWidget />
         </View>
@@ -194,7 +246,7 @@ export default function Landing() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
           {BENEFITS.map((b, i) => (
             <Reveal key={b.title} delay={i * 60} style={{ flex: 1, minWidth: 220 }}>
-              <Card style={{ height: '100%' }}>
+              <Card lift style={{ height: '100%' }}>
                 <T size={24} color={colors.teal}>
                   {b.icon}
                 </T>
@@ -246,9 +298,24 @@ export default function Landing() {
           <Card>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
               {[
-                { label: 'Total clicks', value: stats ? formatNumber(stats.totalClicks) : '—', sub: 'Across 8 links' },
-                { label: 'Active links', value: stats ? String(stats.activeLinks) : '—', sub: '1 expired' },
-                { label: 'Top referrer', value: stats?.topReferrer ?? '—', sub: '2,418 clicks from LinkedIn' },
+                {
+                  label: 'Total clicks',
+                  value: hasStats && stats ? formatNumber(stats.totalClicks) : '—',
+                  sub: hasStats && stats ? `${stats.activeLinks} active links` : 'Sign in to see your numbers',
+                },
+                {
+                  label: 'Active links',
+                  value: hasStats && stats ? String(stats.activeLinks) : '—',
+                  sub: hasStats && stats ? `${stats.expiredLinks} expired` : 'No account connected',
+                },
+                {
+                  label: 'Top referrer',
+                  value: hasStats && stats?.topReferrer ? stats.topReferrer : '—',
+                  sub:
+                    hasStats && stats?.topReferrer
+                      ? `${formatNumber(stats.topReferrerClicks)} clicks`
+                      : 'No clicks yet',
+                },
               ].map((s) => (
                 <View key={s.label} style={{ flex: 1, minWidth: 160 }}>
                   <T size={12} weight="semibold" color={colors.secondary}>
@@ -267,10 +334,19 @@ export default function Landing() {
               <T size={16} weight="semibold" style={{ marginBottom: 12 }}>
                 Clicks this week
               </T>
-              {weekly.length > 0 ? <BarChart data={weekly.map((w) => ({ label: w.day, value: w.clicks }))} highlightIndex={5} /> : null}
+              {weekly.length > 0 ? (
+                <BarChart
+                  data={weekly.map((w) => ({ label: w.day, value: w.clicks }))}
+                  highlightIndex={weekly.reduce((best, w, i, all) => (w.clicks > all[best].clicks ? i : best), 0)}
+                />
+              ) : null}
             </View>
             <T size={12} color={colors.secondary} style={{ marginTop: 16 }}>
-              Sample data from a demo account.
+              {user
+                ? 'Live totals from your account.'
+                : DATA_SOURCE === 'mock'
+                  ? 'Sample data from the demo account.'
+                  : 'This preview fills in once you sign in.'}
             </T>
           </Card>
         </Reveal>

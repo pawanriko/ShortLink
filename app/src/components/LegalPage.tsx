@@ -7,7 +7,7 @@ import { Btn, Card, T } from './ui';
 export function LegalPage({ title, body }: { title: string; body: string }) {
   const { colors } = useTheme();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.pageBg }}>
+    <ScrollView style={{ flex: 1 }}>
       <PublicNav />
       <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center', padding: 24 }}>
         <Card>

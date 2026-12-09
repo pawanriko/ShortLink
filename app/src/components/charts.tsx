@@ -25,7 +25,7 @@ export function BarChart({
   const reduced = useReducedMotion();
   const [anim] = useState(() => new Animated.Value(reduced ? 1 : 0));
   useEffect(() => {
-    Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
+    Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [anim]);
   const max = Math.max(...data.map((d) => d.value), 1);
   return (
@@ -60,7 +60,21 @@ export function BarChart({
 export function LineChart({ data, height = 180 }: { data: number[]; height?: number }) {
   const { colors } = useTheme();
   const { width: winWidth } = useWindowDimensions();
-  const chartWidth = Math.min(winWidth - 64, 760);
+  const reduced = useReducedMotion();
+  const [anim] = useState(() => new Animated.Value(reduced ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [anim]);
+  const chartWidth = Math.max(240, Math.min(winWidth - 64, 760));
+  if (data.length === 0) {
+    return (
+      <View style={{ height, alignItems: 'center', justifyContent: 'center' }}>
+        <T size={14} color={colors.secondary}>
+          No click data for this period.
+        </T>
+      </View>
+    );
+  }
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
   const span = max - min || 1;
@@ -74,11 +88,6 @@ export function LineChart({ data, height = 180 }: { data: number[]; height?: num
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
   const area = `${padX},${padTop + innerH} ${points.join(' ')} ${chartWidth - padX},${padTop + innerH}`;
-  const reduced = useReducedMotion();
-  const [anim] = useState(() => new Animated.Value(reduced ? 1 : 0));
-  useEffect(() => {
-    Animated.timing(anim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
-  }, [anim]);
   return (
     <Animated.View style={{ opacity: anim }}>
       <Svg width={chartWidth} height={height}>

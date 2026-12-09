@@ -18,6 +18,8 @@ export interface CreateLinkInput {
   title?: string;
   shortCode?: string;
   expiresInDays?: number | null;
+  /** Explicit ISO date (YYYY-MM-DD). Wins over expiresInDays when present. */
+  expiresAt?: string | null;
   tags?: string[];
   utm?: { source: string; medium: string; campaign: string };
 }
@@ -39,6 +41,15 @@ export interface AuthUser {
 
 export type RangeKey = 7 | 30 | 90;
 
+export interface ResetRequestResult {
+  detail: string;
+  /** Present in development only so the flow is testable without SMTP. */
+  devUid?: string;
+  devToken?: string;
+  devResetUrl?: string;
+  testMode?: boolean;
+}
+
 export interface ApiClient {
   getLinks(): Promise<LinkItem[]>;
   getLink(code: string): Promise<LinkItem | null>;
@@ -52,10 +63,17 @@ export interface ApiClient {
   checkAlias(alias: string): Promise<boolean>;
   login(email: string, password: string): Promise<AuthUser>;
   register(name: string, email: string, password: string): Promise<AuthUser>;
-  requestOtp(phone: string): Promise<void>;
+  logout(): Promise<void>;
+  getCurrentUser(): Promise<AuthUser>;
+  updateProfile(name: string, email: string, handle: string): Promise<AuthUser>;
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  requestPasswordReset(email: string): Promise<ResetRequestResult>;
+  confirmPasswordReset(uid: string, token: string, newPassword: string): Promise<void>;
+  requestOtp(phone: string): Promise<{ testCode?: string }>;
   verifyOtp(phone: string, code: string): Promise<AuthUser>;
   exportLinkCsv(code: string): Promise<{ filename: string; csv: string }>;
   exportAllLinksCsv(): Promise<{ filename: string; csv: string }>;
+  deleteAccount(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -94,7 +112,10 @@ const mockClient: ApiClient = {
       clicks: 0,
       uniqueVisitors: 0,
       createdAt: new Date().toISOString().slice(0, 10),
-      expiresAt: expiryFromDays(input.expiresInDays ?? 30),
+      expiresAt:
+        input.expiresAt !== undefined
+          ? input.expiresAt
+          : expiryFromDays(input.expiresInDays ?? 30),
       tags: input.tags ?? [],
       status: 'active',
       utm: input.utm,
@@ -137,13 +158,49 @@ const mockClient: ApiClient = {
     mockUser = { name, handle: handle || 'user', email, avatarInitial: (name[0] || 'S').toUpperCase() };
     return { ...mockUser };
   },
+  async getCurrentUser() {
+    return { ...mockUser };
+  },
+  async updateProfile(name, email, handle) {
+    mockUser = {
+      ...mockUser,
+      name,
+      email,
+      handle,
+      avatarInitial: (name[0] || 'S').toUpperCase(),
+    };
+    return { ...mockUser };
+  },
+  async changePassword() {
+    // Mock mode validates fields in the screen and keeps no real password.
+  },
+  async requestPasswordReset(email) {
+    // Offline demo: no email leaves the device. The screen says so.
+    return {
+      detail: 'Demo mode: no email is sent. Set a new password below.',
+      devUid: 'demo',
+      devToken: 'demo',
+      testMode: true,
+    };
+  },
+  async confirmPasswordReset() {
+    // Offline demo has no stored password; the screen explains this.
+  },
   async requestOtp() {
-    // Test mode: no SMS is sent. The OTP screen shows the test code.
+    // Mock mode sends no SMS; the screen shows the fixed test code.
+    return { testCode: TEST_OTP };
   },
   async verifyOtp(phone, code) {
     if (code !== TEST_OTP) throw new Error('That code does not match. Check the 6 digits and try again.');
     mockUser = { ...mock.currentUser };
     return { ...mockUser, handle: `user${phone.replace(/\D/g, '').slice(-4)}` };
+  },
+  async deleteAccount() {
+    mockLinks = [];
+    mockUser = { ...mock.currentUser };
+  },
+  async logout() {
+    mockUser = { ...mock.currentUser };
   },
   async exportLinkCsv(code) {
     const link = mockLinks.find((l) => l.shortCode === code);
@@ -160,12 +217,13 @@ const mockClient: ApiClient = {
 
 // ---------------------------------------------------------------------------
 // Django REST API implementation. Only used when DATA_SOURCE === 'api'.
-// Expected endpoints (Django backend, Phase 2):
-//   POST /api/auth/login/  POST /api/auth/register/
-//   POST /api/auth/otp/request/  POST /api/auth/otp/verify/
+// Endpoints (see backend/links/urls.py — no trailing slash):
+//   POST /api/auth/login  POST /api/auth/register  DELETE /api/auth/account
+//   POST /api/auth/phone/request-otp  POST /api/auth/phone/verify-otp
 //   GET  /api/links/  POST /api/links/  GET/PATCH/DELETE /api/links/:code/
 //   GET  /api/links/:code/analytics/  GET /api/links/check-alias/?alias=x
-//   GET  /api/links/:code/export/  GET /api/links/export/
+//   GET  /api/links/:code/export.csv  GET /api/links/export.csv
+//   GET  /api/analytics/account/  /api/analytics/account-series/  /api/analytics/weekly/
 // ---------------------------------------------------------------------------
 
 async function getToken(): Promise<string | null> {
@@ -188,9 +246,32 @@ async function saveToken(token: string): Promise<void> {
   }
 }
 
+async function clearToken(): Promise<void> {
+  try {
+    const SecureStore = await import('expo-secure-store');
+    await SecureStore.deleteItemAsync('shortlink.token');
+  } catch {
+    const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
+    await AsyncStorage.removeItem('shortlink.token');
+  }
+}
+
+/** Auth endpoints that must never carry a stored token: a stale/revoked
+ * token would make DRF reject the request with "Invalid token." before the
+ * login/register view even runs, locking the user out forever after e.g. a
+ * password reset revoked every token. */
+const PUBLIC_AUTH_PATHS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/phone/',
+  '/api/auth/password/reset-request',
+  '/api/auth/password/reset-confirm',
+];
+
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   if (!API_URL) throw new Error('API_URL is not set in src/config.ts.');
-  const token = await getToken();
+  const isPublic = PUBLIC_AUTH_PATHS.some((p) => path.startsWith(p));
+  const token = isPublic ? null : await getToken();
   const res = await fetch(`${API_URL.replace(/\/$/, '')}${path}`, {
     ...init,
     headers: {
@@ -199,11 +280,23 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
       ...(init.headers || {}),
     },
   });
+  if (res.status === 401) {
+    // Stored token is dead (revoked/expired): drop it so it cannot poison
+    // the next login attempt.
+    await clearToken();
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status}).`;
     try {
-      const body = await res.json();
-      message = body.detail || body.message || message;
+      const body = (await res.json()) as Record<string, unknown>;
+      const fieldError = Object.values(body).find(
+        (value) => typeof value === 'string' || (Array.isArray(value) && value.length > 0),
+      );
+      message =
+        (typeof body.detail === 'string' && body.detail) ||
+        (typeof body.message === 'string' && body.message) ||
+        (typeof fieldError === 'string' ? fieldError : Array.isArray(fieldError) ? String(fieldError[0]) : '') ||
+        message;
     } catch {
       /* keep default */
     }
@@ -227,6 +320,11 @@ function mapLink(raw: Record<string, unknown>): LinkItem {
   };
 }
 
+function apiExpiry(value: string | null | undefined): string | null | undefined {
+  if (!value || value.includes('T')) return value;
+  return `${value}T23:59:59`;
+}
+
 const apiClient: ApiClient = {
   async getLinks() {
     const res = await apiFetch('/api/links/');
@@ -245,9 +343,13 @@ const apiClient: ApiClient = {
         destination: input.destination,
         title: input.title,
         short_code: input.shortCode,
+        // The backend accepts either an absolute date or a day count.
+        expires_at: apiExpiry(input.expiresAt),
         expires_in_days: input.expiresInDays,
         tags: input.tags,
-        utm: input.utm,
+        utm_source: input.utm?.source,
+        utm_medium: input.utm?.medium,
+        utm_campaign: input.utm?.campaign,
       }),
     });
     return mapLink(await res.json());
@@ -258,7 +360,7 @@ const apiClient: ApiClient = {
       body: JSON.stringify({
         destination: input.destination,
         title: input.title,
-        expires_at: input.expiresAt,
+        expires_at: apiExpiry(input.expiresAt),
         tags: input.tags,
         status: input.status,
       }),
@@ -296,17 +398,26 @@ const apiClient: ApiClient = {
     return raw.series ?? mock.getAccountSeries30();
   },
   async getAccountStats() {
+    const empty = {
+      totalClicks: 0,
+      activeLinks: 0,
+      expiredLinks: 0,
+      topReferrer: '',
+      topReferrerClicks: 0,
+      clicksLast7Days: 0,
+      uniqueVisitors: 0,
+    };
     try {
       const res = await apiFetch('/api/analytics/account/');
       return (await res.json()) as typeof mock.accountStats;
     } catch {
-      return { ...mock.accountStats };
+      return empty;
     }
   },
   async getWeeklyClicks() {
     const res = await apiFetch('/api/analytics/weekly/');
     const raw = await res.json();
-    return raw.weekly ?? mock.weeklyClicks;
+    return raw.weekly ?? [];
   },
   async checkAlias(alias) {
     const res = await apiFetch(`/api/links/check-alias/?alias=${encodeURIComponent(alias)}`);
@@ -314,18 +425,18 @@ const apiClient: ApiClient = {
     return raw.available === true;
   },
   async login(email, password) {
-    const res = await apiFetch('/api/auth/login/', { method: 'POST', body: JSON.stringify({ email, password }) });
+    const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
     const raw = await res.json();
     if (raw.token) await saveToken(raw.token);
     return {
       name: raw.user?.name ?? mock.currentUser.name,
-      handle: raw.user?.handle ?? mock.currentUser.handle,
+      handle: raw.user?.handle ?? (email.split('@')[0] || mock.currentUser.handle),
       email: raw.user?.email ?? email,
       avatarInitial: (raw.user?.name ?? 'S')[0].toUpperCase(),
     };
   },
   async register(name, email, password) {
-    const res = await apiFetch('/api/auth/register/', {
+    const res = await apiFetch('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name, email, password }),
     });
@@ -338,15 +449,73 @@ const apiClient: ApiClient = {
       avatarInitial: (name[0] || 'S').toUpperCase(),
     };
   },
+  async getCurrentUser() {
+    const res = await apiFetch('/api/auth/me');
+    const raw = await res.json();
+    return {
+      name: raw.user?.name ?? '',
+      handle: raw.user?.handle ?? '',
+      email: raw.user?.email ?? '',
+      avatarInitial: (raw.user?.name ?? 'S')[0].toUpperCase(),
+    };
+  },
+  async updateProfile(name, email, handle) {
+    const res = await apiFetch('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ name, email, handle }),
+    });
+    const raw = await res.json();
+    return {
+      name: raw.user?.name ?? name,
+      handle: raw.user?.handle ?? handle,
+      email: raw.user?.email ?? email,
+      avatarInitial: (raw.user?.name ?? name)[0].toUpperCase(),
+    };
+  },
+  async changePassword(currentPassword, newPassword) {
+    await apiFetch('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+  },
+  async requestPasswordReset(email) {
+    const res = await apiFetch('/api/auth/password/reset-request', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+    const raw = (await res.json()) as Record<string, unknown>;
+    return {
+      detail: String(raw.detail ?? 'If an account exists, a reset link has been sent.'),
+      devUid: typeof raw.dev_uid === 'string' ? raw.dev_uid : undefined,
+      devToken: typeof raw.dev_token === 'string' ? raw.dev_token : undefined,
+      devResetUrl: typeof raw.dev_reset_url === 'string' ? raw.dev_reset_url : undefined,
+      testMode: raw.test_mode === true,
+    };
+  },
+  async confirmPasswordReset(uid, token, newPassword) {
+    await apiFetch('/api/auth/password/reset-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ uid, token, new_password: newPassword }),
+    });
+  },
   async requestOtp(phone) {
     // FIREBASE SWITCH (Phase 2): replace this fetch with Firebase Phone Auth
     // (signInWithPhoneNumber + RecaptchaVerifier on web, or the native
     // Firebase Auth phone flow). Do NOT paste Firebase keys into this file;
     // they belong in the Firebase console + app config.
-    await apiFetch('/api/auth/otp/request/', { method: 'POST', body: JSON.stringify({ phone }) });
+    const res = await apiFetch('/api/auth/phone/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+    const raw = (await res.json()) as Record<string, unknown>;
+    // Only present when the backend runs with TEST_OTP_MODE=True.
+    return { testCode: typeof raw.test_code === 'string' ? raw.test_code : undefined };
   },
   async verifyOtp(phone, code) {
-    const res = await apiFetch('/api/auth/otp/verify/', {
+    const res = await apiFetch('/api/auth/phone/verify-otp', {
       method: 'POST',
       body: JSON.stringify({ phone, code }),
     });
@@ -359,13 +528,27 @@ const apiClient: ApiClient = {
       avatarInitial: (raw.user?.name ?? 'S')[0].toUpperCase(),
     };
   },
+  async deleteAccount() {
+    await apiFetch('/api/auth/account', { method: 'DELETE' });
+    await clearToken();
+  },
+  async logout() {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      /* The token may already be invalid; clearing it locally is what matters. */
+    }
+    await clearToken();
+  },
   async exportLinkCsv(code) {
-    const res = await apiFetch(`/api/links/${encodeURIComponent(code)}/export/`);
+    const res = await apiFetch(`/api/links/${encodeURIComponent(code)}/export.csv`);
     return { filename: `shortlink-${code}-analytics.csv`, csv: await res.text() };
   },
   async exportAllLinksCsv() {
-    const res = await apiFetch('/api/links/export/');
-    return { filename: 'shortlink-links.csv', csv: await res.text() };
+    // Build the CSV from the same list the UI shows, so the download works
+    // without a separate endpoint and always matches the current filters.
+    const links = await this.getLinks();
+    return { filename: 'shortlink-links.csv', csv: buildLinksCsv(links) };
   },
 };
 

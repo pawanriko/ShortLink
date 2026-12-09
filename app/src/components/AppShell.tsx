@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Link, router, usePathname } from 'expo-router';
 import { useApp, useTheme } from '../store';
+import { webGlassBlur } from '../theme';
 import { Btn, T } from './ui';
 
 export function Wordmark({ dark }: { dark?: boolean }) {
@@ -64,24 +65,28 @@ export function PublicNav() {
       }
     >
       <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          width: '100%',
-          maxWidth: 1120,
-          backgroundColor: colors.cardBg,
-          borderWidth: 1,
-          borderColor: colors.cardBorder,
-          borderRadius: 999,
-          paddingVertical: 8,
-          paddingHorizontal: 16,
-          shadowColor: colors.shadow,
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 1,
-          shadowRadius: 12,
-          elevation: 3,
-        }}
+        style={[
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            width: '100%',
+            maxWidth: 1120,
+            backgroundColor: colors.cardBg,
+            borderWidth: 1,
+            borderColor: colors.cardBorder,
+            borderRadius: 999,
+            paddingVertical: 8,
+            paddingHorizontal: 16,
+            shadowColor: colors.shadow,
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 1,
+            shadowRadius: 24,
+            elevation: 4,
+            overflow: 'hidden',
+          },
+          Platform.OS === 'web' ? (webGlassBlur as ViewStyle) : null,
+        ]}
       >
         <Wordmark />
         {wide ? (
@@ -89,12 +94,14 @@ export function PublicNav() {
             {links.map((l) => (
               <Link key={l.label} href="/" asChild>
                 <Pressable
+                  {...(Platform.OS === 'web' ? { dataSet: { 'sl-link': 'true' } } : {})}
                   onPress={() => {
                     if (Platform.OS === 'web') {
                       const id = l.href.split('#')[1];
                       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
                     }
                   }}
+                  style={{ paddingBottom: 2 }}
                 >
                   <T size={14} weight="medium" color={colors.secondary}>
                     {l.label}
@@ -175,7 +182,7 @@ export function PublicFooter() {
     </View>
   );
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingVertical: 32, paddingHorizontal: 16, marginTop: 48 }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingVertical: 32, paddingHorizontal: 16, marginTop: 48, backgroundColor: colors.cardBg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 32, maxWidth: 1120, marginHorizontal: 'auto' as const, width: '100%' }}>
         {col('Product', [
           { label: 'Features', href: '/#features' },
@@ -215,22 +222,40 @@ export function Sidebar() {
   const { user, signOut, pushToast } = useApp();
   const pathname = usePathname();
   const { colors, mode, toggleTheme } = useTheme();
+  const web = Platform.OS === 'web';
   return (
     <View
       style={{
-        width: 240,
+        width: 252,
         height: '100%',
         backgroundColor: colors.sidebarBg,
-        paddingVertical: 20,
-        paddingHorizontal: 16,
+        paddingVertical: 22,
+        paddingHorizontal: 14,
         justifyContent: 'space-between',
+        borderRightWidth: 1,
+        borderRightColor: 'rgba(148, 163, 184, 0.16)',
+        overflow: 'hidden',
       }}
     >
-      <View>
-        <View style={{ paddingHorizontal: 4, marginBottom: 24 }}>
+      {/* Soft brand glow behind the nav — decoration only. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: -140,
+          left: -100,
+          width: 300,
+          height: 300,
+          borderRadius: 150,
+          backgroundColor: colors.primary,
+          opacity: 0.2,
+        }}
+      />
+      <View style={{ zIndex: 1 }}>
+        <View style={{ paddingHorizontal: 6, marginBottom: 28 }}>
           <Wordmark dark />
         </View>
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: 6 }}>
           {NAV_ITEMS.map((item) => {
             const active = pathname.includes(item.match);
             return (
@@ -239,13 +264,37 @@ export function Sidebar() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 onPress={() => router.push(item.href as never)}
+                {...(web
+                  ? {
+                      dataSet: {
+                        'sl-nav': 'true',
+                        'sl-active': active ? 'true' : 'false',
+                      },
+                    }
+                  : {})}
                 style={{
                   backgroundColor: active ? colors.sidebarActive : 'transparent',
-                  borderRadius: 10,
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderColor: active ? 'rgba(96, 165, 250, 0.34)' : 'transparent',
+                  borderRadius: 12,
+                  paddingVertical: 11,
+                  paddingHorizontal: 14,
+                  overflow: 'hidden',
                 }}
               >
+                {active ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 11,
+                      bottom: 11,
+                      width: 3,
+                      borderRadius: 2,
+                      backgroundColor: '#60A5FA',
+                    }}
+                  />
+                ) : null}
                 <T size={16} weight={active ? 'semibold' : 'medium'} color={active ? '#FFFFFF' : colors.sidebarText}>
                   {item.label}
                 </T>
@@ -257,13 +306,14 @@ export function Sidebar() {
           onPress={toggleTheme}
           accessibilityRole="button"
           accessibilityLabel={`Switch to ${mode === 'light' ? 'dark' : 'light'} theme`}
+          {...(web ? { dataSet: { 'sl-nav': 'true' } } : {})}
           style={{
-            marginTop: 16,
+            marginTop: 18,
             borderWidth: 1,
-            borderColor: 'rgba(226, 232, 240, 0.25)',
-            borderRadius: 10,
+            borderColor: 'rgba(148, 163, 184, 0.26)',
+            borderRadius: 12,
             paddingVertical: 10,
-            paddingHorizontal: 12,
+            paddingHorizontal: 14,
           }}
         >
           <T size={14} weight="medium" color={colors.sidebarText}>
@@ -272,30 +322,47 @@ export function Sidebar() {
         </Pressable>
       </View>
       {/* User card pinned to the bottom of the viewport-height sidebar. */}
-      <View>
+      <View style={{ zIndex: 1 }}>
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             gap: 10,
-            backgroundColor: colors.sidebarActive,
-            borderRadius: 12,
+            backgroundColor: 'rgba(148, 163, 184, 0.1)',
+            borderWidth: 1,
+            borderColor: 'rgba(148, 163, 184, 0.2)',
+            borderRadius: 14,
             padding: 12,
           }}
         >
-          <View
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: colors.primary,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <T size={16} weight="bold" color="#FFFFFF">
-              {user?.avatarInitial ?? 'P'}
-            </T>
+          <View style={{ position: 'relative' }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: colors.primary,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <T size={16} weight="bold" color="#FFFFFF">
+                {user?.avatarInitial ?? 'P'}
+              </T>
+            </View>
+            <View
+              style={{
+                position: 'absolute',
+                right: -1,
+                bottom: -1,
+                width: 11,
+                height: 11,
+                borderRadius: 6,
+                backgroundColor: '#22C55E',
+                borderWidth: 2,
+                borderColor: colors.sidebarBg,
+              }}
+            />
           </View>
           <View style={{ flex: 1 }}>
             <T size={14} weight="semibold" color="#FFFFFF">
@@ -313,7 +380,8 @@ export function Sidebar() {
             pushToast('Signed out. See you soon.');
             router.replace('/');
           }}
-          style={{ marginTop: 8, paddingVertical: 10, paddingHorizontal: 12 }}
+          {...(web ? { dataSet: { 'sl-nav': 'true' } } : {})}
+          style={{ marginTop: 8, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 }}
         >
           <T size={14} weight="medium" color={colors.sidebarText}>
             Log out

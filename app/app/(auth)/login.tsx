@@ -10,11 +10,11 @@ import { Btn, Card, Field, T } from '../../src/components/ui';
 export function AuthShell({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.pageBg }}>
+    <ScrollView style={{ flex: 1 }}>
       <PublicNav />
-      <View style={{ maxWidth: 400, width: '100%', alignSelf: 'center', paddingHorizontal: 16, paddingTop: 48, paddingBottom: 32 }}>
-        <Card>
-          <T size={24} weight="semibold">
+      <View style={{ maxWidth: 420, width: '100%', alignSelf: 'center', paddingHorizontal: 16, paddingTop: 48, paddingBottom: 32 }}>
+        <Card pad={24}>
+          <T size={26} weight="semibold">
             {title}
           </T>
           <T size={14} color={colors.secondary} style={{ marginTop: 4, marginBottom: 20 }}>
@@ -49,6 +49,7 @@ export function isValidEmail(email: string): boolean {
 }
 
 export default function Login() {
+  const { colors } = useTheme();
   const { signIn, pushToast } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,8 +58,31 @@ export default function Login() {
   const [forgot, setForgot] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
-  const [resetSent, setResetSent] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetSent, setResetSent] = useState<{
+    detail: string;
+    devUid?: string;
+    devToken?: string;
+    testMode?: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const sendReset = async () => {
+    setResetError('');
+    if (!isValidEmail(resetEmail)) {
+      setResetError('Enter an email address in the form name@example.com.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const result = await api.requestPasswordReset(resetEmail.trim());
+      setResetSent(result);
+    } catch (e) {
+      setResetError(e instanceof Error ? e.message : 'Could not send the reset link. Try again.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   const login = async () => {
     setEmailError('');
@@ -91,15 +115,45 @@ export default function Login() {
       <Field label="Email" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" error={emailError} />
       <Field label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secure error={passwordError} />
       <Btn label={busy ? 'Logging in…' : 'Log in'} onPress={login} disabled={busy} />
-      <Pressable onPress={() => setForgot((f) => !f)} style={{ marginTop: 12, alignSelf: 'flex-start' }}>
-        <T size={14} weight="medium" color="#2563EB">
+      <Pressable
+        onPress={() => {
+          setForgot((f) => !f);
+          setResetError('');
+        }}
+        style={{ marginTop: 12, alignSelf: 'flex-start' }}
+      >
+        <T size={14} weight="medium" color={colors.primary}>
           Forgot password?
         </T>
       </Pressable>
       {forgot ? (
         <View style={{ marginTop: 16 }}>
           {resetSent ? (
-            <T size={14}>If an account exists for that email, a reset link is on its way.</T>
+            <View style={{ gap: 8 }}>
+              <T size={14}>{resetSent.detail}</T>
+              {resetSent.devUid && resetSent.devToken ? (
+                <>
+                  <T size={12} color={colors.secondary}>
+                    {DATA_SOURCE === 'mock'
+                      ? 'Demo mode: no email is sent. Continue to choose a new password.'
+                      : 'Test mode: no email is sent. Continue to choose a new password.'}
+                  </T>
+                  <Btn
+                    label="Continue to new password"
+                    variant="secondary"
+                    onPress={() =>
+                      router.push(
+                        `/reset-password?uid=${encodeURIComponent(resetSent.devUid ?? '')}&token=${encodeURIComponent(resetSent.devToken ?? '')}` as never,
+                      )
+                    }
+                  />
+                </>
+              ) : (
+                <T size={12} color={colors.secondary}>
+                  Open the link in that email to choose a new password. It expires after a short while.
+                </T>
+              )}
+            </View>
           ) : (
             <>
               <Field
@@ -111,15 +165,10 @@ export default function Login() {
                 error={resetError}
               />
               <Btn
-                label="Send reset link"
+                label={resetBusy ? 'Sending…' : 'Send reset link'}
                 variant="secondary"
-                onPress={() => {
-                  if (!isValidEmail(resetEmail)) {
-                    setResetError('Enter an email address in the form name@example.com.');
-                    return;
-                  }
-                  setResetSent(true);
-                }}
+                onPress={sendReset}
+                disabled={resetBusy}
               />
             </>
           )}
@@ -128,14 +177,14 @@ export default function Login() {
       <GoogleButton />
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
         <Pressable onPress={() => router.push('/(auth)/otp')}>
-          <T size={14} weight="medium" color="#2563EB">
+          <T size={14} weight="medium" color={colors.primary}>
             Log in with phone OTP instead
           </T>
         </Pressable>
       </View>
       <Link href="/(auth)/signup" asChild>
         <Pressable style={{ marginTop: 16 }}>
-          <T size={14} color="#2563EB">
+          <T size={14} color={colors.primary}>
             New to ShortLink? Create an account
           </T>
         </Pressable>

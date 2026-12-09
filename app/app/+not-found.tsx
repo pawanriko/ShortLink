@@ -6,7 +6,7 @@ import { Btn, T } from '../src/components/ui';
 export default function NotFound() {
   const { colors } = useTheme();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.pageBg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
       <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center', padding: 24, alignItems: 'center' }}>
         <T size={36} weight="semibold" center style={{ lineHeight: 40 }}>
           This page does not exist.

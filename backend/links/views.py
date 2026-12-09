@@ -9,12 +9,16 @@ import qrcode
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
+from django.core.mail import send_mail
 from django.db import models
 from django.db.models import Count, F, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import generics, permissions, status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
@@ -39,15 +43,23 @@ from .utils import (
 
 
 # ---------------------------------------------------------------- auth ----
+def _public_user(user: User) -> dict:
+    return {
+        "name": user.first_name or user.username,
+        "email": user.email,
+        "handle": user.last_name or (user.email.split("@")[0] if user.email else user.username),
+    }
+
+
 def _token_response(user: User) -> Response:
     token, _ = Token.objects.get_or_create(user=user)
-    return Response({
-        "token": token.key,
-        "user": {
-            "name": user.first_name or user.username,
-            "email": user.email,
-        },
-    })
+    return Response({"token": token.key, "user": _public_user(user)})
+
+
+@api_view(["GET"])
+def me(request):
+    """GET /api/auth/me — the signed-in user, so a reload keeps you logged in."""
+    return Response({"user": _public_user(request.user)})
 
 
 @api_view(["POST"])
@@ -78,6 +90,153 @@ def login(request):
 def logout(request):
     Token.objects.filter(user=request.user).delete()
     return Response({"detail": "Signed out."})
+
+
+@api_view(["DELETE"])
+def delete_account(request):
+    """Permanently remove the signed-in user and all cascade-owned data."""
+    request.user.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["PATCH"])
+def profile(request):
+    user = request.user
+    name = str(request.data.get("name", "")).strip()
+    email = str(request.data.get("email", "")).strip().lower()
+    if len(name) < 2:
+        return Response({"detail": "Enter your full name."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if "@" not in email:
+        return Response({"detail": "Enter a valid email address."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+        return Response({"detail": "That email is already in use."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    user.first_name = name
+    user.email = email
+    user.username = email
+    user.last_name = str(request.data.get("handle", "")).strip()
+    user.save(update_fields=["first_name", "last_name", "email", "username"])
+    return Response({
+        "user": {
+            "name": user.first_name,
+            "email": user.email,
+            "handle": user.last_name or email.split("@")[0],
+        }
+    })
+
+
+@api_view(["POST"])
+def change_password(request):
+    current = str(request.data.get("current_password", ""))
+    new = str(request.data.get("new_password", ""))
+    if not request.user.check_password(current):
+        return Response({"detail": "The current password is incorrect."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if len(new) < 8:
+        return Response(
+            {"detail": "The new password must be at least 8 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    return Response({"detail": "Password changed."})
+
+
+# -------------------------------------------------------- password reset ---
+def _reset_rate_key(email: str) -> str:
+    hour = timezone.now().strftime("%Y%m%d%H")
+    return f"pw_reset:{email}:{hour}"
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def password_reset_request(request):
+    """POST /api/auth/password/reset-request {email}.
+
+    Always returns the same message so the endpoint cannot be used to find
+    out which emails have an account. A real email is sent through Django's
+    configured email backend; in DEBUG/TEST_OTP_MODE the uid + token are
+    also returned so the flow can be tested locally without SMTP.
+    """
+    email = str(request.data.get("email", "")).strip().lower()
+    if "@" not in email:
+        return Response({"detail": "Enter a valid email address."},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    key = _reset_rate_key(email)
+    count = cache.get(key, 0)
+    if count >= 5:
+        return Response({"detail": "Too many reset requests. Try again later."},
+                        status=status.HTTP_429_TOO_MANY_REQUESTS)
+    cache.set(key, count + 1, timeout=3600)
+
+    payload = {
+        "detail": "If an account exists for that email, a reset link has been sent."
+    }
+    user = User.objects.filter(email__iexact=email).first()
+    if user is None:
+        return Response(payload)
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}"
+    body = (
+        "Someone asked to reset the password for your ShortLink account.\n\n"
+        f"Open this link to choose a new password:\n{reset_url}\n\n"
+        "If you did not ask for this, you can ignore this email."
+    )
+    try:
+        send_mail(
+            "Reset your ShortLink password",
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+            fail_silently=True,
+        )
+    except Exception:  # pragma: no cover - a mail outage must not leak anything
+        pass
+
+    if settings.DEBUG or settings.TEST_OTP_MODE:
+        # Development only: lets the local app complete the flow without SMTP.
+        payload.update({
+            "dev_uid": uid,
+            "dev_token": token,
+            "dev_reset_url": reset_url,
+            "test_mode": True,
+            "note": "Test mode: this token is for development only.",
+        })
+    return Response(payload)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def password_reset_confirm(request):
+    """POST /api/auth/password/reset-confirm {uid, token, new_password}."""
+    uidb64 = str(request.data.get("uid", "")).strip()
+    token = str(request.data.get("token", "")).strip()
+    new = str(request.data.get("new_password", ""))
+    if len(new) < 8:
+        return Response(
+            {"detail": "The new password must be at least 8 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.filter(pk=uid).first()
+    except (TypeError, ValueError, OverflowError):
+        user = None
+    if user is None or not default_token_generator.check_token(user, token):
+        return Response(
+            {"detail": "This reset link is invalid or has expired."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    user.set_password(new)
+    user.save(update_fields=["password"])
+    # A reset signs out every existing session.
+    Token.objects.filter(user=user).delete()
+    return Response({"detail": "Password updated. You can log in now."})
 
 
 # ------------------------------------------------------------ phone OTP ---

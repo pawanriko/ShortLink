@@ -72,8 +72,58 @@ class AuthTests(TestCase):
         }, format="json")
         self.assertEqual(resp.status_code, 401)
 
+    def test_delete_account_removes_user_and_owned_data(self):
+        user = make_user("delete@example.com")
+        Link.objects.create(
+            owner=user, title="Delete me", short_code="delete-me",
+            destination="https://example.com",
+        )
+        client = authed_client(user)
+        self.assertEqual(client.delete("/api/auth/account").status_code, 204)
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+        self.assertFalse(Link.objects.filter(short_code="delete-me").exists())
+
+    def test_update_profile_and_change_password(self):
+        user = make_user("profile@example.com")
+        client = authed_client(user)
+        resp = client.patch("/api/auth/profile", {
+            "name": "Updated Name",
+            "email": "updated@example.com",
+            "handle": "updated",
+        }, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["user"]["handle"], "updated")
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, "Updated Name")
+        self.assertEqual(user.last_name, "updated")
+        self.assertEqual(user.username, "updated@example.com")
+
+        bad = client.post("/api/auth/password", {
+            "current_password": "wrong-password",
+            "new_password": "new-password-123",
+        }, format="json")
+        self.assertEqual(bad.status_code, 400)
+        good = client.post("/api/auth/password", {
+            "current_password": "password123",
+            "new_password": "new-password-123",
+        }, format="json")
+        self.assertEqual(good.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("new-password-123"))
+
     def test_unauthenticated_links_is_401(self):
         self.assertEqual(self.client.get("/api/links/").status_code, 401)
+
+    def test_local_web_origin_receives_cors_header(self):
+        resp = self.client.options(
+            "/api/auth/login",
+            HTTP_ORIGIN="http://127.0.0.1:4173",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        )
+        self.assertEqual(
+            resp.headers.get("Access-Control-Allow-Origin"),
+            "http://127.0.0.1:4173",
+        )
 
 
 @override_settings(TEST_OTP_MODE=True)
@@ -173,6 +223,23 @@ class LinkTests(TestCase):
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.data["short_code"], "my-alias")
 
+    def test_create_link_accepts_app_expiry_and_utm_fields(self):
+        resp = self.client.post("/api/links/", {
+            "destination": "https://example.com/campaign",
+            "short_code": "campaign",
+            "expires_at": "2027-01-31T23:59:59",
+            "tags": ["launch", "social"],
+            "utm_source": "linkedin",
+            "utm_medium": "social",
+            "utm_campaign": "january",
+        }, format="json")
+        self.assertEqual(resp.status_code, 201)
+        link = Link.objects.get(short_code="campaign")
+        self.assertEqual(link.tag_list(), ["launch", "social"])
+        self.assertEqual(link.utm_source, "linkedin")
+        self.assertEqual(link.utm_campaign, "january")
+        self.assertIsNotNone(link.expires_at)
+
     def test_create_link_invalid_url(self):
         resp = self._create(destination="not-a-link")
         self.assertEqual(resp.status_code, 400)
@@ -265,6 +332,14 @@ class LinkTests(TestCase):
         link.refresh_from_db()
         self.assertEqual(link.clicks, 2)
         self.assertEqual(link.unique_visitors, 1)
+
+    def test_redirect_without_trailing_slash_counts_in_one_hop(self):
+        self._create(short_code="no-slash")
+        resp = self.client.get("/r/no-slash")
+        # Redirect straight to the destination: no APPEND_SLASH 301 first.
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], "https://example.com/some-long-page")
+        self.assertEqual(Link.objects.get(short_code="no-slash").clicks, 1)
 
     def test_expired_link_shows_expired_page_not_redirect(self):
         link = Link.objects.create(
@@ -482,3 +557,83 @@ class AppShapeAnalyticsTests(TestCase):
         self.assertEqual(resp.data["available"], True)
         resp = self.api.get("/api/links/check-alias/?code=resume")
         self.assertEqual(resp.data["available"], False)
+
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+)
+class SessionAndPasswordResetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = make_user("reset@example.com", "oldpassword123")
+        self.api = authed_client(self.user)
+
+    def test_me_requires_token_and_returns_user(self):
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        resp = self.api.get("/api/auth/me")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["user"]["email"], "reset@example.com")
+
+    def test_reset_request_is_generic_for_unknown_email(self):
+        resp = self.client.post("/api/auth/password/reset-request",
+                                {"email": "nobody@example.com"}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("If an account exists", resp.data["detail"])
+        self.assertNotIn("dev_token", resp.data)
+
+    def test_reset_request_and_confirm_change_password(self):
+        resp = self.client.post("/api/auth/password/reset-request",
+                                {"email": "reset@example.com"}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("dev_token", resp.data)
+        uid, token = resp.data["dev_uid"], resp.data["dev_token"]
+
+        # The real frontend route is included for the email.
+        self.assertIn("/reset-password?uid=", resp.data["dev_reset_url"])
+
+        bad = self.client.post("/api/auth/password/reset-confirm", {
+            "uid": uid, "token": "wrong-token", "new_password": "newpassword123",
+        }, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.api.get("/api/auth/me").status_code, 200)
+
+        ok = self.client.post("/api/auth/password/reset-confirm", {
+            "uid": uid, "token": token, "new_password": "newpassword123",
+        }, format="json")
+        self.assertEqual(ok.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("newpassword123"))
+        # All tokens were revoked by the reset.
+        self.assertEqual(self.api.get("/api/auth/me").status_code, 401)
+        login = self.client.post("/api/auth/login", {
+            "email": "reset@example.com", "password": "newpassword123",
+        }, format="json")
+        self.assertEqual(login.status_code, 200)
+
+        # The token is single-use: the same link now fails.
+        again = self.client.post("/api/auth/password/reset-confirm", {
+            "uid": uid, "token": token, "new_password": "anotherpass123",
+        }, format="json")
+        self.assertEqual(again.status_code, 400)
+
+    def test_login_succeeds_even_with_stale_token_header(self):
+        # A revoked/garbage token must not block the public login endpoint:
+        # otherwise a client holding a dead token could never sign in again.
+        resp = self.client.post(
+            "/api/auth/login",
+            {"email": "reset@example.com", "password": "oldpassword123"},
+            format="json",
+            HTTP_AUTHORIZATION="Token deadbeefdeadbeef",
+        )
+        self.assertEqual(resp.status_code, 200)
+        # ...while a protected endpoint still rejects the bogus token.
+        resp = self.client.get(
+            "/api/auth/me", HTTP_AUTHORIZATION="Token deadbeefdeadbeef"
+        )
+        self.assertEqual(resp.status_code, 401)
+
+    def test_reset_confirm_rejects_short_password(self):
+        resp = self.client.post("/api/auth/password/reset-confirm", {
+            "uid": "abc", "token": "def", "new_password": "short",
+        }, format="json")
+        self.assertEqual(resp.status_code, 400)

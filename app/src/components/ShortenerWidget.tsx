@@ -6,7 +6,9 @@
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import { useApp, useTheme } from '../store';
+import { DATA_SOURCE } from '../config';
 import { api } from '../api/client';
 import { expiryLabel, shortUrl } from '../lib/format';
 import { INVALID_URL_MESSAGE, TAKEN_ALIAS_MESSAGE, generateShortCode, isValidAlias, isValidUrl } from '../lib/shortcode';
@@ -15,10 +17,10 @@ import { QrPanel } from './LinkModals';
 
 const EXPIRY_OPTIONS = ['7 days', '30 days', '90 days', 'Never'] as const;
 
-export function ShortenerWidget({ compact }: { compact?: boolean }) {
+export function ShortenerWidget({ compact, initialUrl }: { compact?: boolean; initialUrl?: string }) {
   const { colors } = useTheme();
   const { pushToast, createLink, user } = useApp();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl ?? '');
   const [alias, setAlias] = useState('');
   const [expiry, setExpiry] = useState<string>('30 days');
   const [urlError, setUrlError] = useState('');
@@ -27,12 +29,27 @@ export function ShortenerWidget({ compact }: { compact?: boolean }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Adjust state during render when the parent passes a new draft URL
+  // (React's recommended alternative to a setState-in-effect).
+  const [prevInitialUrl, setPrevInitialUrl] = useState(initialUrl);
+  if (initialUrl !== prevInitialUrl) {
+    setPrevInitialUrl(initialUrl);
+    if (initialUrl) setUrl(initialUrl);
+  }
+
   const shorten = async () => {
     setUrlError('');
     setAliasError('');
     const trimmed = url.trim();
     if (!isValidUrl(trimmed)) {
       setUrlError(INVALID_URL_MESSAGE);
+      return;
+    }
+    // Real API mode: saving a link needs an account. Send the visitor to
+    // sign up and bring the URL back to the dashboard afterwards.
+    if (DATA_SOURCE === 'api' && !user) {
+      pushToast('Create a free account to save this link and track its clicks.');
+      router.push(`/(auth)/signup?draft=${encodeURIComponent(trimmed)}` as never);
       return;
     }
     const cleanAlias = alias.trim().toLowerCase();

@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/api/client';
-import { useApp } from '../../src/store';
+import { useApp, useTheme } from '../../src/store';
 import { Btn, Field, T } from '../../src/components/ui';
 import { AuthShell, GoogleButton, isValidEmail } from './login';
 
 export default function Signup() {
+  const { colors } = useTheme();
   const { signIn, pushToast } = useApp();
+  const params = useLocalSearchParams<{ draft?: string }>();
+  const draft = typeof params.draft === 'string' ? params.draft : '';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,7 +42,11 @@ export default function Signup() {
       const user = await api.register(name.trim(), email.trim(), password);
       signIn(user);
       pushToast(`Welcome, ${user.name.split(' ')[0]}.`);
-      router.replace('/(tabs)/dashboard');
+      router.replace(
+        (draft
+          ? `/(tabs)/dashboard?draft=${encodeURIComponent(draft)}`
+          : '/(tabs)/dashboard') as never,
+      );
     } catch (e) {
       setPasswordError(e instanceof Error ? e.message : 'Could not create the account. Try again.');
     } finally {
@@ -56,7 +63,7 @@ export default function Signup() {
       <GoogleButton />
       <Link href="/(auth)/login" asChild>
         <Pressable style={{ marginTop: 16 }}>
-          <T size={14} color="#2563EB">
+          <T size={14} color={colors.primary}>
             Already have an account? Log in
           </T>
         </Pressable>

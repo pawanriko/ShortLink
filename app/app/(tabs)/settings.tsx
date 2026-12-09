@@ -1,8 +1,7 @@
 /**
- * Settings: every button works. Profile save, password change with inline
- * validation, notification toggles, theme toggle (persisted), language,
- * privacy page, CSV data export, delete account (confirm checkbox gates
- * the button), log out, version, help.
+ * Settings: profile save (synced from the signed-in user), password change
+ * with inline validation, theme toggle (persisted), default expiry, CSV
+ * data export, delete account (confirm checkbox gates the button), log out.
  */
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -15,10 +14,19 @@ import { Btn, Card, ChipRow, Field, Modal, ScreenScroll, T, ToggleRow } from '..
 
 export default function Settings() {
   const { colors, mode, toggleTheme } = useTheme();
-  const { user, signIn, signOut, pushToast, prefs, setPrefs, links } = useApp();
-  const [name, setName] = useState(user?.name ?? 'Pawan Kumar');
-  const [email, setEmail] = useState(user?.email ?? 'pawanriko@gmail.com');
-  const [handle, setHandle] = useState(user?.handle ?? 'pawanriko');
+  const { user, signIn, signOut, deleteAccount, pushToast, prefs, setPrefs, links } = useApp();
+  const [name, setName] = useState(user?.name ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  const [handle, setHandle] = useState(user?.handle ?? '');
+  // The screen can mount before session restore finishes (user still null).
+  // Sync the fields once the user arrives instead of showing blanks.
+  const [syncedEmail, setSyncedEmail] = useState(user?.email ?? '');
+  if (user && user.email !== syncedEmail) {
+    setSyncedEmail(user.email);
+    setName(user.name);
+    setEmail(user.email);
+    setHandle(user.handle);
+  }
   const [nameError, setNameError] = useState('');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -28,17 +36,30 @@ export default function Settings() {
   const [deleteChecked, setDeleteChecked] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
     if (name.trim().length < 2) {
       setNameError('Enter your full name.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setNameError('Enter a valid email address.');
+      return;
+    }
     setNameError('');
-    if (user) signIn({ ...user, name: name.trim(), email: email.trim(), handle: handle.trim() });
-    pushToast('Profile updated.');
+    try {
+      const updated = await api.updateProfile(
+        name.trim(),
+        email.trim(),
+        handle.trim() || email.trim().split('@')[0],
+      );
+      signIn(updated);
+      pushToast('Profile updated.');
+    } catch (e) {
+      setNameError(e instanceof Error ? e.message : 'Could not update your profile.');
+    }
   };
 
-  const changePassword = () => {
+  const changePassword = async () => {
     setPwError('');
     if (current.length < 8) {
       setPwError('Enter your current password.');
@@ -52,10 +73,15 @@ export default function Settings() {
       setPwError('The new passwords do not match.');
       return;
     }
-    setCurrent('');
-    setNext('');
-    setConfirm('');
-    pushToast('Password changed.');
+    try {
+      await api.changePassword(current, next);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      pushToast('Password changed.');
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : 'Could not change the password.');
+    }
   };
 
   const exportData = async () => {
@@ -85,11 +111,11 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
             <T size={20} weight="bold" color="#FFFFFF">
-              {(name[0] || 'P').toUpperCase()}
+              {(name[0] || user?.avatarInitial || 'S').toUpperCase()}
             </T>
           </View>
           <T size={16} weight="medium">
-            {name || 'Pawan Kumar'}
+            {name || 'Your profile'}
           </T>
         </View>
         <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" error={nameError} />
@@ -98,7 +124,7 @@ export default function Settings() {
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
-          hint="Email changes need confirmation in Phase 2."
+          hint="Used to sign in to your account."
         />
         <Field label="Handle" value={handle} onChangeText={setHandle} hint="Shown as your short link owner name." />
         <Btn label="Save changes" onPress={saveProfile} />
@@ -118,16 +144,12 @@ export default function Settings() {
         <T size={20} weight="semibold" style={{ marginBottom: 8 }}>
           Preferences
         </T>
-        <ToggleRow label="Notifications" hint="Click milestones and weekly summaries." value={prefs.notifications} onChange={(v) => setPrefs({ notifications: v })} />
-        <ToggleRow label="Email notifications" hint="Send the same updates by email." value={prefs.emailNotifications} onChange={(v) => setPrefs({ emailNotifications: v })} />
-        <ToggleRow label="Open analytics on the dashboard home" value={prefs.openAnalyticsHome} onChange={(v) => setPrefs({ openAnalyticsHome: v })} />
-        <ToggleRow label="Dark theme" hint="Deep blue glass with a golden glow. Saved on this device." value={mode === 'dark'} onChange={toggleTheme} />
-        <View style={{ marginTop: 8 }}>
-          <T size={14} weight="medium" style={{ marginBottom: 4 }}>
-            Language
-          </T>
-          <ChipRow options={['English', 'Hindi']} value={prefs.language} onChange={(v) => { setPrefs({ language: v }); pushToast(`Language set to ${v}.`); }} ariaLabel="Language" />
-        </View>
+        <ToggleRow
+          label="Dark theme"
+          hint="Deep blue glass with teal glow. Saved on this device."
+          value={mode === 'dark'}
+          onChange={toggleTheme}
+        />
         <View style={{ marginTop: 12 }}>
           <T size={14} weight="medium" style={{ marginBottom: 4 }}>
             Default expiry for new links
@@ -223,11 +245,16 @@ export default function Settings() {
             variant="danger"
             disabled={!deleteChecked}
             disabledReason={!deleteChecked ? 'Tick the confirmation box to enable deletion.' : undefined}
-            onPress={() => {
-              setDeleteOpen(false);
-              signOut();
-              pushToast('Account deleted. Goodbye.');
-              router.replace('/');
+            onPress={async () => {
+              try {
+                await deleteAccount();
+                pushToast('Account deleted. Goodbye.');
+                router.replace('/');
+              } catch (e) {
+                pushToast(e instanceof Error ? e.message : 'Could not delete the account. Try again.');
+              } finally {
+                setDeleteOpen(false);
+              }
             }}
           />
         </View>
