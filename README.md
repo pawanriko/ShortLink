@@ -29,7 +29,7 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_demo
 python manage.py runserver   # http://127.0.0.1:8000
-python manage.py test        # 44 tests
+python manage.py test        # 50 tests
 ```
 
 ### One config switch: mock data -> real API
