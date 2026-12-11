@@ -1,10 +1,24 @@
-# ShortLink — Short links with analytics
+<h1 align="center">🔗 ShortLink — Short links with analytics</h1>
+
+<p align="center"><b>Short links that show you every click</b> — time, device, city, referrer and browser, on one clean dashboard.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Expo%20SDK%2058-000020?style=for-the-badge&logo=expo&logoColor=white" alt="Expo SDK 58">
+  <img src="https://img.shields.io/badge/React%20Native-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React Native">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Django-092E20?style=for-the-badge&logo=django&logoColor=white" alt="Django">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT License"></a>
+</p>
+
+<img src="screenshots/live.jpg" alt="ShortLink web preview — short links that show you every click" width="100%" />
 
 Shorten long links, track every click (time, device, city, referrer, browser),
 and see it all on a clean dashboard. React Native (Expo) Android app +
 Django + DRF backend. Built overnight, 8 Dec 2026.
 
-- **Repo:** `pawanriko/shortlink` (private)
+- **Repo:** `pawanriko/ShortLink` (public)
 - **Release:** `v1.1.0`
 - **App:** `app/` — Expo SDK 58, TypeScript, expo-router
 - **Backend:** `backend/` — Django 5.2 + DRF, PostgreSQL + Redis (SQLite + dummy cache for local dev)
