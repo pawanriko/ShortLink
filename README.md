@@ -18,6 +18,14 @@
   <a href="#quickstart">Quick start</a> · <a href="#apk">Android APK</a> · <a href="#notes--known-limits">Notes & limits</a> · MIT
 </p>
 
+<p align="center">
+  <img src=".github/images/animated-header.svg" alt="ShortLink animated banner" width="100%" />
+</p>
+
+<p align="center">
+  <img src=".github/images/typing.svg" alt="ShortLink rotating taglines" width="620" />
+</p>
+
 <img src="screenshots/live.jpg" alt="ShortLink web preview — short links that show you every click" width="100%" />
 
 <table>
@@ -53,6 +61,15 @@ Django + DRF backend. Built overnight, 8 Dec 2026.
 </p>
 
 ## Quickstart
+<p align="center">
+  <img src=".github/images/workflow.svg" alt="ShortLink animated workflow diagram" width="100%" />
+</p>
+
+<p align="center">
+  <img src=".github/images/demo.svg" alt="ShortLink animated product demo" width="720" />
+</p>
+
+
 
 ### App (mock data — works with no backend)
 
