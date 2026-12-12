@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img" aria-label="Animated ShortLink phone demo">
+  <rect width="900" height="540" fill="#EFF6FF"/>
+  <circle cx="120" cy="90" r="80" fill="#0284C7" opacity="0.14">
+    <animate attributeName="cx" values="120;160;120" dur="9s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="830" cy="470" r="100" fill="#2563EB" opacity="0.16">
+    <animate attributeName="cy" values="470;420;470" dur="8s" repeatCount="indefinite"/>
+  </circle>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="0s" repeatCount="indefinite"/>
+      <text x="36" y="190" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#0C4A6E">1 · Create link</text>
+      <text x="36" y="236" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#0284C7">Long link in, short link out</text>
+      <text x="36" y="270" font-family="Arial, sans-serif" font-size="19" fill="#47657A">Custom ending and expiry.</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="3s" repeatCount="indefinite"/>
+      <text x="36" y="190" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#0C4A6E">2 · Analytics</text>
+      <text x="36" y="236" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#2563EB">Every click, explained</text>
+      <text x="36" y="270" font-family="Arial, sans-serif" font-size="19" fill="#47657A">Time, device, city, referrer, browser.</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="6s" repeatCount="indefinite"/>
+      <text x="36" y="190" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#0C4A6E">3 · Charts</text>
+      <text x="36" y="236" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#EF4444">30 and 90-day series</text>
+      <text x="36" y="270" font-family="Arial, sans-serif" font-size="19" fill="#47657A">KPIs sum exactly to totals.</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="9s" repeatCount="indefinite"/>
+      <text x="36" y="190" font-family="Arial Black, Arial, sans-serif" font-size="34" font-weight="900" fill="#0C4A6E">4 · Offline + Android</text>
+      <text x="36" y="236" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#0284C7">Mock mode, no backend</text>
+      <text x="36" y="270" font-family="Arial, sans-serif" font-size="19" fill="#47657A">Expo app with the same screens.</text>
+    </g>
+  <rect x="440" y="30" width="300" height="480" rx="38" fill="#FFFFFF" stroke="#141414" stroke-width="7"/>
+  <rect x="545" y="30" width="90" height="22" rx="10" fill="#141414"/>
+  <g clip-path="url(#phoneClip)"><defs><clipPath id="phoneClip"><rect x="452" y="42" width="276" height="456" rx="30"/></clipPath></defs>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="0s" repeatCount="indefinite"/>
+      <text x="590" y="104" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#141414">New short link</text>
+      <rect x="486" y="196" width="228" height="52" rx="26" fill="#FFFFFF" stroke="#141414" stroke-width="4"/>
+      <rect x="500" y="212" width="120" height="20" rx="10" fill="#C9C9C9"/>
+      <g transform="translate(660,222)"><g>
+        <animateTransform attributeName="transform" type="scale" values="1;1.25;1" dur="2s" repeatCount="indefinite"/>
+        <circle r="17" fill="#0284C7" stroke="#141414" stroke-width="4"/>
+        <path d="M-6 -6 h12 v12 h-12 Z" fill="none"/>
+        <path d="M-2 -2 L8 -2 M3 -7 L3 3" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+      </g></g>
+      <path d="M520 276 H660 M646 262 L662 276 L646 290" fill="none" stroke="#141414" stroke-width="5" stroke-linecap="round"/>
+      <text x="590" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Paste a long URL</text>
+      <text x="590" y="394" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Ready to share</text>
+      <rect x="492" y="420" width="196" height="52" rx="26" fill="#0284C7" stroke="#141414" stroke-width="5"/>
+      <text x="590" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">Create link</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="3s" repeatCount="indefinite"/>
+      <text x="590" y="104" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#141414">Clicks</text>
+      <path d="M496 322 V152 M496 322 H694" fill="none" stroke="#141414" stroke-width="4" stroke-linecap="round"/>
+      <path d="M506 292 L566 252 L620 272 L684 196" fill="none" stroke="#2563EB" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="506" cy="292" r="8" fill="#FFFFFF" stroke="#141414" stroke-width="3"/>
+      <circle cx="566" cy="252" r="8" fill="#FFFFFF" stroke="#141414" stroke-width="3"/>
+      <circle cx="620" cy="272" r="8" fill="#FFFFFF" stroke="#141414" stroke-width="3"/>
+      <circle cx="684" cy="196" r="9" fill="#2563EB" stroke="#141414" stroke-width="3"/>
+      <text x="590" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Clicks today</text>
+      <text x="590" y="394" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Top referrer</text>
+      <rect x="492" y="420" width="196" height="52" rx="26" fill="#2563EB" stroke="#141414" stroke-width="5"/>
+      <text x="590" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">View clicks</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="6s" repeatCount="indefinite"/>
+      <text x="590" y="104" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#141414">Dashboard</text>
+      <rect x="490" y="262" width="30" height="70" rx="7" fill="#EF4444" opacity="0.45" stroke="#141414" stroke-width="3"/>
+      <rect x="534" y="217" width="30" height="115" rx="7" fill="#EF4444" opacity="0.45" stroke="#141414" stroke-width="3"/>
+      <rect x="578" y="244" width="30" height="88" rx="7" fill="#EF4444" opacity="0.45" stroke="#141414" stroke-width="3"/>
+      <rect x="622" y="187" width="30" height="145" rx="7" fill="#EF4444" opacity="1" stroke="#141414" stroke-width="3"/>
+      <rect x="666" y="154" width="30" height="178" rx="7" fill="#EF4444" opacity="0.45" stroke="#141414" stroke-width="3"/>
+      <text x="590" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Total clicks</text>
+      <text x="590" y="394" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Verified sums</text>
+      <rect x="492" y="420" width="196" height="52" rx="26" fill="#EF4444" stroke="#141414" stroke-width="5"/>
+      <text x="590" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">Open charts</text>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.06;0.25;0.31;1" dur="12s" begin="9s" repeatCount="indefinite"/>
+      <text x="590" y="104" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="22" font-weight="900" fill="#141414">App</text>
+      <rect x="486" y="150" width="208" height="40" rx="12" fill="#FFFFFF" stroke="#141414" stroke-width="4"/>
+      <circle cx="510" cy="170" r="11" fill="#0284C7" stroke="#141414" stroke-width="3"/>
+      <rect x="534" y="164" width="120" height="12" rx="6" fill="#141414"/>
+      <rect x="486" y="206" width="208" height="40" rx="12" fill="#FFFFFF" stroke="#141414" stroke-width="4"/>
+      <circle cx="510" cy="226" r="11" fill="#0284C7" stroke="#141414" stroke-width="3"/>
+      <rect x="534" y="220" width="120" height="12" rx="6" fill="#141414"/>
+      <rect x="486" y="262" width="208" height="40" rx="12" fill="#FFFFFF" stroke="#141414" stroke-width="4"/>
+      <circle cx="510" cy="282" r="11" fill="#FFFFFF" stroke="#141414" stroke-width="3"/>
+      <rect x="534" y="276" width="120" height="12" rx="6" fill="#141414"/>
+      <text x="590" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">8 seeded links</text>
+      <text x="590" y="394" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#444444">Android + web preview</text>
+      <rect x="492" y="420" width="196" height="52" rx="26" fill="#0284C7" stroke="#141414" stroke-width="5"/>
+      <text x="590" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">Open app</text>
+    </g>
+  </g>
+</svg>
