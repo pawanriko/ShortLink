@@ -10,9 +10,28 @@
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL">
   <img src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT License"></a>
+  <a href="https://github.com/pawanriko/ShortLink/stargazers"><img src="https://img.shields.io/github/stars/pawanriko/ShortLink?style=for-the-badge" alt="Stars"></a>
+  <a href="https://github.com/pawanriko/ShortLink/forks"><img src="https://img.shields.io/github/forks/pawanriko/ShortLink?style=for-the-badge" alt="Forks"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quick start</a> · <a href="#apk">Android APK</a> · <a href="#notes--known-limits">Notes & limits</a> · MIT
 </p>
 
 <img src="screenshots/live.jpg" alt="ShortLink web preview — short links that show you every click" width="100%" />
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>🔗 Short links</b><br/><sub>Paste a long link, pick a custom ending and expiry (7–90 days or never), get a short link instantly.</sub></td>
+    <td width="33%" valign="top"><b>📍 Click analytics</b><br/><sub>Every click tracked by time, device, city, referrer and browser.</sub></td>
+    <td width="33%" valign="top"><b>📊 Dashboard charts</b><br/><sub>30/90-day series and KPIs verified to sum exactly to each link's total clicks.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>📱 Android app</b><br/><sub>Expo / React Native app (SDK 58) with the same screens on web preview.</sub></td>
+    <td valign="top"><b>📴 Offline mock mode</b><br/><sub>Works with no backend at all on seeded mock data — 8 links, 7,778 clicks.</sub></td>
+    <td valign="top"><b>🔌 One-switch API</b><br/><sub>Flip <code>EXPO_PUBLIC_DATA_SOURCE=api</code> + <code>EXPO_PUBLIC_API_URL</code> and every screen talks to the Django API instead.</sub></td>
+  </tr>
+</table>
 
 Shorten long links, track every click (time, device, city, referrer, browser),
 and see it all on a clean dashboard. React Native (Expo) Android app +
@@ -23,6 +42,21 @@ Django + DRF backend. Built overnight, 8 Dec 2026.
 - **App:** `app/` — Expo SDK 58, TypeScript, expo-router
 - **Backend:** `backend/` — Django 5.2 + DRF, PostgreSQL + Redis (SQLite + dummy cache for local dev)
 - **Web preview:** `cd app && npm run export:web` (static export in `app/dist/`)
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    App[Expo app<br/>screens talk to src/api/client.ts only]
+    Mock[Mock data<br/>offline default]
+    API[Django + DRF API]
+    DB[(Postgres<br/>SQLite locally)]
+    Cache[(Redis / dummy cache)]
+    App -->|EXPO_PUBLIC_DATA_SOURCE=mock| Mock
+    App -->|EXPO_PUBLIC_DATA_SOURCE=api| API
+    API --> DB
+    API --> Cache
+```
 
 ## Quickstart
 
@@ -78,3 +112,7 @@ and open it; no account needed.
 - Hero heading is solid colour on native (no text gradient primitive in
   React Native); chart values print inline above bars instead of hover
   tooltips. See `app/DECISIONS.md`.
+
+<p align="center">
+  <a href="#quickstart">Quick start</a> · <a href="#apk">Android APK</a> · <a href="LICENSE">MIT License</a>
+</p>
