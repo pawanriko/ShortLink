@@ -45,18 +45,12 @@ Django + DRF backend. Built overnight, 8 Dec 2026.
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-    App[Expo app<br/>screens talk to src/api/client.ts only]
-    Mock[Mock data<br/>offline default]
-    API[Django + DRF API]
-    DB[(Postgres<br/>SQLite locally)]
-    Cache[(Redis / dummy cache)]
-    App -->|EXPO_PUBLIC_DATA_SOURCE=mock| Mock
-    App -->|EXPO_PUBLIC_DATA_SOURCE=api| API
-    API --> DB
-    API --> Cache
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/architecture-dark.svg" />
+    <img src=".github/images/architecture-light.svg" alt="ShortLink architecture: the Expo app and web preview talk to one core (short links, click tracking, dashboard charts); it runs on offline mock data by default and switches to the Django API, Postgres and Redis cache with one config change" width="880" />
+  </picture>
+</p>
 
 ## Quickstart
 
